@@ -37,19 +37,20 @@ jobs:
 
           local_sha="$(git rev-parse main)"
           upstream_sha="$(git rev-parse upstream/main)"
+          behind_count="$(git rev-list --count main..upstream/main)"
 
-          if [ "$local_sha" = "$upstream_sha" ]; then
-            echo "Already up to date."
+          if [ "$behind_count" -eq 0 ]; then
+            echo "No upstream commits to sync (main may be ahead due to fork customization)."
             exit 0
           fi
 
+          branch="sync/upstream-${GITHUB_RUN_ID}"
+
           if git merge-base --is-ancestor "$local_sha" "$upstream_sha"; then
             echo "Fast-forward update detected; creating PR from upstream/main to main."
-            branch="sync/upstream-$(date +%Y%m%d-%H%M)"
             git checkout -b "$branch" upstream/main
           else
             echo "Diverged; attempting a normal merge."
-            branch="sync/upstream-$(date +%Y%m%d-%H%M)"
             git checkout -b "$branch"
             if ! git merge --no-edit upstream/main; then
               git merge --abort
@@ -64,6 +65,11 @@ jobs:
           if ! git diff --cached --quiet HEAD -- .github/workflows; then
             git add .github/workflows
             git commit -m "chore: preserve fork workflows during upstream sync"
+          fi
+
+          if git diff --quiet main HEAD; then
+            echo "Nothing to sync after preserving fork workflows."
+            exit 0
           fi
 
           git push origin HEAD:refs/heads/"$branch"
