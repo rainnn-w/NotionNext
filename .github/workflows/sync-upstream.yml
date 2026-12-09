@@ -74,12 +74,16 @@ jobs:
 
           git push origin HEAD:refs/heads/"$branch"
 
-          gh pr create \
-            --base main \
-            --head "$branch" \
-            --title "chore: sync upstream NotionNext" \
-            --body "Automated NotionNext upstream sync. Please review the diff and CI before merging."
+          # Use the REST endpoint instead of the GraphQL createPullRequest mutation.
+          # GitHub Actions' integration token can be rejected by the GraphQL mutation
+          # even when pull-requests:write is configured.
+          pr_url="$(gh api \
+            "repos/${GITHUB_REPOSITORY}/pulls" \
+            -f base=main \
+            -f head="$branch" \
+            -f title='chore: sync upstream NotionNext' \
+            -f body='Automated NotionNext upstream sync. Please review the diff and CI before merging.' \
+            --jq '.html_url')"
 
-          if gh pr view --json mergeStateStatus --jq '.mergeStateStatus' | grep -Eq 'CLEAN|HAS_HOOKS'; then
-            gh pr merge --merge --auto
-          fi
+          echo "Created pull request: $pr_url"
+          echo "pull_request_url=$pr_url" >> "$GITHUB_OUTPUT"
